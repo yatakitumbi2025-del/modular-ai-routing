@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Routing Engine — Control Center</title>
+<style>
+  :root{
+    --paper:#E7ECEE;
+    --panel:#F5F8F9;
+    --grid:#C7D2D7;
+    --ink:#16232B;
+    --ink-soft:#5A6B74;
+    --live:#C8206E;
+    --done:#146B66;
+    --display:"Roboto Condensed","Arial Narrow",system-ui,sans-serif;
+    --mono:ui-monospace,"Roboto Mono","DejaVu Sans Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper);
+    background-image:linear-gradient(var(--grid) 1px,transparent 1px),
+                     linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+    background-size:28px 28px;
+    color:var(--ink);
+    font-family:var(--mono);
+    font-size:14px;
+    line-height:1.5;
+    font-variant-numeric:tabular-nums;
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:680px;margin:0 auto;padding:20px 16px 64px}
+
+  .masthead{border-bottom:2px solid var(--ink);padding-bottom:10px;margin-bottom:18px}
+  .wordmark{
+    font-family:var(--display);font-weight:700;text-transform:uppercase;
+    letter-spacing:.06em;font-size:26px;line-height:1.05;margin:0;
+  }
+  .wordmark span{display:block;color:var(--live)}
+  .strapline{color:var(--ink-soft);font-size:12px;margin-top:6px}
+
+  .ports{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .port{
+    display:flex;align-items:center;gap:6px;font-size:11px;
+    border:1px solid var(--grid);background:var(--panel);
+    padding:3px 8px;border-radius:2px;
+  }
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--grid);flex:none}
+  .port.up .dot{background:var(--done)}
+  .port.down{border-color:var(--live);color:var(--live)}
+  .port.down .dot{background:var(--live)}
+
+  .field{margin-top:18px}
+  .label{
+    font-family:var(--display);text-transform:uppercase;letter-spacing:.1em;
+    font-size:11px;font-weight:700;color:var(--ink-soft);display:block;margin-bottom:6px;
+  }
+  textarea,input,select{
+    width:100%;font-family:var(--mono);font-size:14px;color:var(--ink);
+    background:var(--panel);border:1px solid var(--grid);border-radius:2px;
+    padding:10px;
+  }
+  textarea{resize:vertical;min-height:74px}
+  :focus-visible{outline:2px solid var(--live);outline-offset:1px}
+
+  .row{display:flex;gap:10px;margin-top:14px}
+  .row > *{flex:1;min-width:0}
+
+  .actions{display:flex;gap:10px;margin-top:16px}
+  button{
+    font-family:var(--display);text-transform:uppercase;letter-spacing:.1em;
+    font-weight:700;font-size:13px;padding:12px 18px;border-radius:2px;
+    border:1px solid var(--ink);background:var(--ink);color:var(--paper);
+    cursor:pointer;flex:1;
+  }
+  button.ghost{background:transparent;color:var(--ink)}
+  button:disabled{opacity:.35;cursor:not-allowed}
+
+  .card{
+    border:1px solid var(--grid);background:var(--panel);
+    border-radius:2px;padding:14px;margin-top:18px;
+  }
+  .card-head{
+    font-family:var(--display);text-transform:uppercase;letter-spacing:.1em;
+    font-size:11px;font-weight:700;color:var(--ink-soft);
+    display:flex;justify-content:space-between;gap:10px;margin-bottom:10px;
+  }
+
+  /* route stamp */
+  .stamp{border-left:3px solid var(--ink);padding-left:10px}
+  .stamp-route{font-family:var(--display);font-size:20px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+  .stamp-meta{font-size:11px;color:var(--ink-soft);margin-top:2px}
+  .bar{height:4px;background:var(--grid);margin-top:6px;position:relative}
+  .bar i{display:block;height:100%;background:var(--ink)}
+  .scores{margin-top:10px;font-size:11px;color:var(--ink-soft)}
+  .scores div{display:flex;justify-content:space-between;gap:10px}
+
+  /* signature: the block grid is the matrix decomposition */
+  .tiles{display:grid;gap:2px;margin:2px 0 12px}
+  .tile{
+    aspect-ratio:1;background:var(--paper);border:1px solid var(--grid);
+    transition:background-color .14s linear,border-color .14s linear;
+  }
+  .tile.done{background:var(--done);border-color:var(--done)}
+  .tile.live{background:var(--live);border-color:var(--live);animation:beat .7s ease-in-out infinite}
+  @keyframes beat{50%{opacity:.35}}
+  .tilecap{font-size:11px;color:var(--ink-soft);margin-bottom:8px}
+
+  .readout{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:4px}
+  .readout .k{font-family:var(--display);text-transform:uppercase;letter-spacing:.08em;font-size:10px;color:var(--ink-soft)}
+  .readout .v{font-size:17px;font-weight:500;word-break:break-word}
+  .readout .v.accent{color:var(--live)}
+
+  .tune{width:100%;margin-top:10px}
+  .budget{font-size:11px;color:var(--ink-soft);margin-top:8px}
+  .note{border-left:3px solid var(--done);padding-left:10px;color:var(--done);font-size:12px;margin:10px 0 0}
+  .empty{color:var(--ink-soft);font-size:13px}
+  .alert{border-left:3px solid var(--live);padding-left:10px;color:var(--live);font-size:13px}
+
+  .runs{list-style:none;margin:0;padding:0;font-size:12px}
+  .runs li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--grid)}
+  .runs li:last-child{border-bottom:0}
+  .runs .rt{color:var(--ink-soft)}
+
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <h1 class="wordmark">Modular AI<span>Routing Engine</span></h1>
+    <p class="strapline">Semantic intent in, blocked arithmetic out.</p>
+    <div class="ports" id="ports"></div>
+    <div class="budget" id="budget"></div>
+  </header>
+
+  <div class="field">
+    <label class="label" for="prompt">Workload</label>
+    <textarea id="prompt" placeholder="Multiply two huge matrices — about a trillion operations."></textarea>
+  </div>
+
+  <div class="row">
+    <div>
+      <label class="label" for="scale">Scale</label>
+      <select id="scale">
+        <option value="auto">From the prompt</option>
+        <option value="small">Small — seconds</option>
+        <option value="medium">Medium — a minute</option>
+        <option value="large">Large — many minutes</option>
+      </select>
+    </div>
+    <div>
+      <label class="label" for="block">Block</label>
+      <input id="block" type="number" value="512" min="32" max="2048" step="32">
+    </div>
+  </div>
+
+  <div class="actions">
+    <button id="run">Run workload</button>
+    <button id="cancel" class="ghost" disabled>Cancel</button>
+  </div>
+  <button id="tune" class="ghost tune">Tune block for this device</button>
+
+  <section class="card" id="routeCard" hidden>
+    <div class="card-head"><span>Route stamp</span><span id="routeMode"></span></div>
+    <div class="stamp">
+      <div class="stamp-route" id="routeName">—</div>
+      <div class="stamp-meta" id="routeMeta"></div>
+      <div class="bar"><i id="routeBar" style="width:0%"></i></div>
+    </div>
+    <div class="scores" id="routeScores"></div>
+  </section>
+
+  <section class="card" id="runCard">
+    <div class="card-head"><span>Execution</span><span id="jobState">idle</span></div>
+    <p class="empty" id="runEmpty">No run yet. Describe a workload and press Run.</p>
+    <div id="runBody" hidden>
+      <div class="tilecap" id="tileCap"></div>
+      <div class="tiles" id="tiles"></div>
+      <div class="readout" aria-live="polite">
+        <div><div class="k">Operations</div><div class="v accent" id="mOps">—</div></div>
+        <div><div class="k">Throughput</div><div class="v" id="mRate">—</div></div>
+        <div><div class="k">Elapsed</div><div class="v" id="mTime">—</div></div>
+        <div><div class="k">Checksum</div><div class="v" id="mSum">—</div></div>
+      </div>
+      <p class="note" id="runNote" hidden></p>
+      <p class="alert" id="runAlert" hidden></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><span>Run history</span><span id="histTotal"></span></div>
+    <p class="empty" id="histEmpty">Nothing recorded yet.</p>
+    <ul class="runs" id="hist"></ul>
+  </section>
+
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const SCALES = {
+  small:  {matmul:{size:1024},  elementwise:{elements:50e6},   montecarlo:{trials:25e6}},
+  medium: {matmul:{size:3072},  elementwise:{elements:1500e6}, montecarlo:{trials:750e6}},
+  large:  {matmul:{size:8192},  elementwise:{elements:12000e6},montecarlo:{trials:6000e6}}
+};
+let poll = null, currentJob = null;
+
+/* ---- service health ---- */
+async function health(){
+  const box = $('ports');
+  try{
+    const res = await fetch('/api/health');
+    const data = await res.json();
+    box.innerHTML = Object.entries(data.services).map(([name,s]) =>
+      `<span class="port ${s.up?'up':'down'}"><span class="dot"></span>${name} :${s.port}</span>`
+    ).join('');
+  }catch(e){
+    box.innerHTML = '<span class="port down"><span class="dot"></span>control center unreachable</span>';
+  }
+}
+
+async function memory(){
+  try{
+    const m = await (await fetch('/api/memory')).json();
+    const avail = m.available_mb ? `${m.available_mb} MB free · ` : '';
+    $('budget').textContent =
+      `${avail}${m.budget_mb} MB job budget · ${m.workers} worker${m.workers>1?'s':''}`;
+  }catch(e){ /* budget line is informational */ }
+}
+
+/* ---- route stamp ---- */
+function drawRoute(r){
+  if(!r) return;
+  $('routeCard').hidden = false;
+  $('routeName').textContent = r.label || r.route;
+  $('routeMode').textContent = r.mode;
+  const target = r.target_operations
+    ? ' · target ' + r.target_operations.toExponential(2) + ' ops' : '';
+  $('routeMeta').textContent =
+    `${r.confidence} · score ${r.score} · margin ${r.margin} · ${r.reason}${target}`;
+  $('routeBar').style.width = Math.min(100, Math.max(2, r.score*100)) + '%';
+  $('routeScores').innerHTML = Object.entries(r.scores)
+    .sort((a,b)=>b[1]-a[1])
+    .map(([id,s])=>`<div><span>${id}</span><span>${s.toFixed(4)}</span></div>`).join('');
+}
+
+/* ---- the block grid ---- */
+let tileState = {side:0, count:0};
+function drawTiles(job){
+  const side = Math.max(1, Math.min(job.grid_side || 1, 22));
+  const count = side*side;
+  if(tileState.side !== side){
+    $('tiles').style.gridTemplateColumns = `repeat(${side},1fr)`;
+    $('tiles').innerHTML = Array.from({length:count},()=>'<i class="tile"></i>').join('');
+    tileState = {side, count};
+  }
+  const filled = Math.floor(job.progress * count);
+  const tiles = $('tiles').children;
+  for(let i=0;i<count;i++){
+    const t = tiles[i];
+    t.className = 'tile' + (i<filled ? ' done'
+      : (i===filled && job.state==='running' ? ' live' : ''));
+  }
+  const noun = job.op==='matmul' ? 'blocks' : 'chunks';
+  $('tileCap').textContent =
+    `${job.units_done.toLocaleString()} / ${job.units_total.toLocaleString()} ${noun}`
+    + (job.grid_side>22 ? ` (grid scaled to ${side}×${side})` : '');
+}
+
+/* ---- status polling ---- */
+function drawStatus(data){
+  const job = data.job, tel = data.telemetry;
+  $('runEmpty').hidden = true;
+  $('runBody').hidden = false;
+  $('jobState').textContent = job.state;
+  drawTiles(job);
+
+  $('mOps').textContent  = tel ? tel.operations_display : job.flops_done.toExponential(2)+' FLOP';
+  $('mRate').textContent = tel ? tel.throughput_display : (job.flops_per_second/1e9).toFixed(2)+' GFLOP/s';
+  $('mTime').textContent = tel ? tel.duration_display : job.elapsed_seconds.toFixed(1)+'s';
+  $('mSum').textContent  = job.checksum === null || job.checksum === undefined
+    ? '—' : Number(job.checksum).toPrecision(8);
+
+  if(job.state === 'queued' && job.queued_ahead > 0){
+    $('jobState').textContent = `queued · ${job.queued_ahead} ahead`;
+  }
+
+  const notes = [];
+  if(job.note) notes.push(job.note);
+  if(job.estimated_peak_mb) notes.push(`peak working set ~${job.estimated_peak_mb} MB`);
+  if(job.op === 'autotune' && job.extra && job.extra.best_block){
+    $('block').value = job.extra.best_block;
+    notes.push(`fastest block ${job.extra.best_block} at ${job.extra.best_gflops} GFLOP/s — applied`);
+  }
+  $('runNote').hidden = notes.length === 0;
+  $('runNote').textContent = notes.join(' · ');
+
+  const problem = job.error || (tel && tel.error);
+  $('runAlert').hidden = !problem;
+  if(problem) $('runAlert').textContent = problem;
+
+  if(['finished','cancelled','failed'].includes(job.state)){
+    stopPolling();
+    loadHistory();
+  }
+}
+
+function stopPolling(){
+  clearInterval(poll); poll = null; currentJob = null;
+  $('run').disabled = false; $('cancel').disabled = true;
+}
+
+async function tick(){
+  if(!currentJob) return;
+  try{
+    const res = await fetch('/api/status/'+currentJob);
+    if(!res.ok) throw new Error('status unavailable');
+    drawStatus(await res.json());
+  }catch(e){
+    $('runAlert').hidden = false;
+    $('runAlert').textContent = 'Lost contact with the compute engine.';
+    stopPolling();
+  }
+}
+
+/* ---- run ---- */
+async function run(){
+  const prompt = $('prompt').value.trim();
+  if(!prompt){ $('prompt').focus(); return; }
+
+  $('run').disabled = true;
+  $('runAlert').hidden = true;
+  $('jobState').textContent = 'submitting';
+
+  const parameters = {block: Number($('block').value) || 512};
+  const scale = $('scale').value;
+
+  try{
+    // A preset needs to know which kernel was chosen, so ask for the route first.
+    if(scale !== 'auto'){
+      const rres = await fetch('/api/route', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({prompt, parameters})
+      });
+      const routing = await rres.json();
+      if(!rres.ok) throw new Error(routing.hint || routing.detail || 'Routing failed.');
+      Object.assign(parameters, SCALES[scale][routing.op] || {});
+    }
+
+    const res = await fetch('/api/run', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({prompt, parameters})
+    });
+    const data = await res.json();
+    if(!res.ok) throw new Error(data.hint || data.detail || 'Run rejected.');
+
+    drawRoute(data.routing);
+    currentJob = data.job.job_id;
+    tileState = {side:0, count:0};
+    $('cancel').disabled = false;
+    drawStatus({job:data.job, telemetry:null});
+    poll = setInterval(tick, 700);
+    tick();
+  }catch(err){
+    $('jobState').textContent = 'idle';
+    $('runEmpty').hidden = true;
+    $('runBody').hidden = false;
+    $('runAlert').hidden = false;
+    $('runAlert').textContent = err.message;
+    $('run').disabled = false;
+  }
+}
+
+async function cancel(){
+  if(!currentJob) return;
+  $('cancel').disabled = true;
+  await fetch('/api/cancel/'+currentJob, {method:'POST'}).catch(()=>{});
+}
+
+/* ---- history ---- */
+async function loadHistory(){
+  try{
+    const data = await (await fetch('/api/history')).json();
+    const runs = data.runs || [];
+    $('histEmpty').hidden = runs.length > 0;
+    $('histTotal').textContent = runs.length
+      ? `${data.aggregate.total_operations_display} · peak ${data.aggregate.peak_throughput_display}`
+      : '';
+    $('hist').innerHTML = runs.map(r =>
+      `<li><span>${r.route}</span><span class="rt">${r.operations_display} · ${r.duration_display}</span></li>`
+    ).join('');
+  }catch(e){ /* history is optional; leave the panel as-is */ }
+}
+
+async function tune(){
+  $('tune').disabled = true; $('run').disabled = true;
+  $('runAlert').hidden = true;
+  $('jobState').textContent = 'tuning';
+  try{
+    const res = await fetch('/api/autotune', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({parameters:{}})
+    });
+    const data = await res.json();
+    if(!res.ok) throw new Error(data.hint || data.detail || 'Autotune rejected.');
+    $('routeCard').hidden = true;
+    currentJob = data.job.job_id;
+    tileState = {side:0, count:0};
+    $('cancel').disabled = false;
+    drawStatus({job:data.job, telemetry:null});
+    poll = setInterval(tick, 700);
+  }catch(err){
+    $('runAlert').hidden = false;
+    $('runAlert').textContent = err.message;
+    $('run').disabled = false;
+  }finally{
+    $('tune').disabled = false;
+  }
+}
+
+$('tune').addEventListener('click', tune);
+$('run').addEventListener('click', run);
+$('cancel').addEventListener('click', cancel);
+health(); memory(); loadHistory();
+setInterval(health, 15000);
+</script>
+</body>
+</html>

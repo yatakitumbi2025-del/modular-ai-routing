@@ -1,0 +1,43 @@
+{
+  "model": "jina-embeddings-v3",
+  "task": "text-matching",
+  "default_route": "dense_matmul",
+  "routes": [
+    {
+      "id": "dense_matmul",
+      "op": "matmul",
+      "label": "Dense matrix multiply",
+      "description": "Multiply two large matrices together. Run a dense matmul benchmark. How fast can this device multiply an 8000 by 8000 matrix? Measure sustained FLOPs on a blocked matrix product. Linear algebra throughput test. Tile a matrix multiplication so it fits in memory. BLAS gemm workload."
+    },
+    {
+      "id": "elementwise_stream",
+      "op": "elementwise",
+      "label": "Streaming elementwise pass",
+      "description": "Apply a formula to every element of a huge array. Run a memory bandwidth test. Add a trillion floating point numbers. Stream a reduction over a giant vector. Scale and offset a billion elements and sum them. Sequential array pass with no reuse."
+    },
+    {
+      "id": "montecarlo_pi",
+      "op": "montecarlo",
+      "label": "Monte Carlo sampling",
+      "description": "Estimate pi by random sampling. Run a Monte Carlo simulation with a billion trials. How many random samples until the estimate converges? Random number generation stress test. Probabilistic integration by throwing darts at a square."
+    },
+    {
+      "id": "cluster_health",
+      "op": "noop",
+      "label": "Cluster health probe",
+      "description": "Is the cluster up? Check whether the services are running. Ping the compute engine. Are all four ports listening? Status check. Is anything broken right now? Quick smoke test with no real work."
+    },
+    {
+      "id": "block_autotune",
+      "op": "autotune",
+      "label": "Block size autotune",
+      "description": "What block size is fastest on this device? Tune the tile size. Benchmark several block sizes and pick the best. Calibrate the engine for this phone. Find the optimal blocking parameter for matrix multiplication."
+    },
+    {
+      "id": "cluster_dense_matmul",
+      "op": "cluster_matmul",
+      "label": "Cluster matrix multiply",
+      "description": "Distribute this across other devices on the network. Use my laptop too, not just this phone. Farm this calculation out to peers. Split the workload across the cluster of devices. Combine every device on my network for one calculation. Use the other machines I registered."
+    }
+  ]
+}
