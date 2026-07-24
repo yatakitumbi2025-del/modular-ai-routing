@@ -173,8 +173,14 @@ def _scale_parameters(op: str, target, block: int):
     if not target:
         return {}
     if op in ("matmul", "cluster_matmul"):
-        n = int(round((target / 2.0) ** (1.0 / 3.0)))
-        n = max(block, int(math.ceil(n / block) * block))
+        ideal = (target / 2.0) ** (1.0 / 3.0)
+        # Round to the NEAREST block boundary, not always up. Rounding up
+        # overshoots badly when the block is large relative to the ideal size:
+        # at block 1536 a trillion-op target (ideal n~7937) would jump to 9216,
+        # which is 2*9216^3 = 1.56 trillion ops — 56% over what was asked. The
+        # nearest boundary (7680) lands at 0.9 trillion, far closer. Floor at one
+        # block so tiny targets still produce a valid matrix.
+        n = max(block, int(round(ideal / block)) * block)
         return {"size": n}
     if op == "elementwise":
         return {"elements": int(target / 3)}
