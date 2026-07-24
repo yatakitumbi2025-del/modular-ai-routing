@@ -176,6 +176,11 @@ def _public(job: dict) -> dict:
         end = job["finished_at"] or time.time()
         elapsed = end - job["started_at"]
     rate = job["flops_done"] / elapsed if elapsed > 0 else 0.0
+    # An autotune job deliberately runs slow candidates alongside fast ones, so
+    # its average rate understates the result. Report the winner, which is what
+    # a throughput figure is read as here.
+    if job["op"] == "autotune" and job["extra"].get("best_gflops"):
+        rate = job["extra"]["best_gflops"] * 1e9
 
     ahead = 0
     if job["state"] == "queued":
@@ -273,7 +278,7 @@ def _run_montecarlo(job: dict) -> None:
 def _run_autotune(job: dict) -> None:
     spec = job["spec"]
     n, seed = spec["size"], spec["seed"]
-    budget = common.memory_budget_bytes()
+    budget = common.per_job_budget_bytes()
     flops = 2 * n**3
     results = []
     for blk in spec["candidates"]:
@@ -467,7 +472,7 @@ def _build_spec(payload: dict) -> dict:
         raise ValueError(f"unknown op '{op}'")
 
     params = payload.get("parameters") or {}
-    budget = common.memory_budget_bytes()
+    budget = common.per_job_budget_bytes()
     seed = _clamp(params.get("seed", 42), 0, 2**31 - 1, 42)
     spec = {"op": op, "route": payload.get("route"), "seed": seed, "note": None}
 
@@ -605,10 +610,18 @@ def cluster_peers():
 @app.get("/memory")
 def memory():
     budget = common.memory_budget_bytes()
+    per_job = common.per_job_budget_bytes()
     available = common.available_memory_bytes()
+    swap_total, swap_used = common.swap_bytes()
     return jsonify({
         "budget_mb": round(budget / (1024 * 1024), 1),
+        "per_job_budget_mb": round(per_job / (1024 * 1024), 1),
         "available_mb": round(available / (1024 * 1024), 1) if available else None,
+        # Reported because "1 GB free" reads as healthy on a device that is
+        # already paging heavily. Swap on a phone is flash, and a hot working
+        # set that lands there falls off a cliff rather than degrading gently.
+        "swap_total_mb": round(swap_total / (1024 * 1024), 1),
+        "swap_used_mb": round(swap_used / (1024 * 1024), 1),
         "workers": common.WORKERS,
         "peak_formula": {"matmul": "20 * block^2", "elementwise": "16 * chunk",
                          "montecarlo": "24 * chunk"},
@@ -625,6 +638,7 @@ def healthz():
                     "numpy": np.__version__, "jobs_running": running,
                     "jobs_queued": waiting, "workers": common.WORKERS,
                     "budget_mb": round(common.memory_budget_bytes() / 1048576, 1),
+                    "per_job_budget_mb": round(common.per_job_budget_bytes() / 1048576, 1),
                     "peers_configured": len(_peers), "resumable_jobs": interrupted})
 
 

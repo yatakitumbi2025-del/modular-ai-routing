@@ -112,8 +112,20 @@ phone the difference is everything else you have open. Anything over is halved
 until it fits and the adjustment is reported, rather than left to raise
 `MemoryError` halfway through. Override with `MAR_MEM_BUDGET_MB`.
 
+That budget is then divided by `MAR_WORKERS`, so each job is sized against its
+own share. Sizing every job against the *full* budget independently would let
+two workers each pass their own check and collectively blow through it — the
+guard has to be cumulative to mean anything once concurrency is on. Dividing up
+front is race-free: no shared counter, and the answer doesn't depend on what
+happens to be running at submit time.
+
 Concurrency is capped at `MAR_WORKERS` (default 1). Submitting twenty jobs costs
 one job's memory; the rest queue and report their position.
+
+Swap is reported alongside free RAM because "1 GB free" reads as healthy on a
+device already paging heavily. Swap on a phone is flash: a hot working set that
+lands there falls off a cliff rather than degrading gently, so treat swap
+pressure as a hard limit, not a cushion.
 
 ## Autotune
 
@@ -164,6 +176,59 @@ All optional, all environment variables: `MAR_BIND_HOST`, `MAR_CONTROL_PORT`,
 `MAR_BLOCK`, `MAR_MAX_MATRIX_SIZE`, `MAR_ROUTE_THRESHOLD`, `MAR_MARGIN_FLOOR`,
 `MAR_MARGIN_RATIO`, `MAR_LOG_LEVEL`, `MAR_WORKERS`, `MAR_MEM_BUDGET_MB`,
 `MAR_MEM_BUDGET_FRACTION`.
+
+## Tuning, measured
+
+Two knobs matter and both are device-specific. `sweep.py` and
+`worker_mode_test.py` measure them rather than guessing.
+
+```bash
+./stop_all.sh
+python3 sweep.py --passes 24 --procs 1,2,3   # process-parallelism available?
+python3 worker_mode_test.py --block 1536     # does the engine capture it?
+```
+
+Measured on one 8-core phone (3.5 GB RAM, ~1 GB free, already 1.4 GB into swap),
+24 matmul passes of n=1536 per configuration, 173.9 GFLOP total:
+
+| block | workers | BLAS | GFLOP/s |
+|---|---|---|---|
+| 512 | 1 | auto | 16.07 |
+| 512 | 2 | auto | 20.47 |
+| 1536 | 1 | auto | 21.54 |
+| 1536 | 2 | pinned to 1 | 30.04 |
+| **1536** | **2** | **auto** | **40.83** |
+
+Three findings worth carrying to other devices, all of which contradicted a
+reasonable prior:
+
+**Block size determines whether concurrency helps at all.** At block 512 two
+workers bought +27%; at 1536 they bought +90%. Small blocks mean the Python
+scaffolding around each block — RNG construction, loop overhead, progress
+bookkeeping — holds the GIL between short bursts of BLAS. Larger blocks make
+compute dominate that overhead, so the threads actually overlap.
+
+**Do not pin BLAS threads inside the engine.** Pinning cost 27% at the winning
+configuration. It helps for *separate processes* (each would otherwise spawn a
+full thread pool) but hurts for threads in one process, which share OpenBLAS's
+pool and can spread across all cores.
+
+**Two workers, then nothing.** Three showed no further gain and started paging.
+Memory bandwidth saturates well before core count does.
+
+Run the winner with:
+
+```bash
+MAR_WORKERS=2 MAR_BLOCK=1536 ./run_all.sh
+```
+
+Defaults stay at 1 worker and block 512 because they are safe on an unknown
+device, including single-core ones. Measure before changing them; the numbers
+above are one phone, not a law.
+
+The `Tune block for this device` button measures block size under whatever
+worker count the engine is currently running, so tune *after* setting
+`MAR_WORKERS`, not before.
 
 ## Checkpoint recovery
 

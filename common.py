@@ -85,6 +85,33 @@ def available_memory_bytes():
     return None
 
 
+def swap_bytes():
+    """(total, used) swap in bytes. On a phone this is flash, not RAM."""
+    total = free = 0
+    try:
+        with open("/proc/meminfo") as handle:
+            for line in handle:
+                if line.startswith("SwapTotal:"):
+                    total = int(line.split()[1]) * 1024
+                elif line.startswith("SwapFree:"):
+                    free = int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return total, total - free
+
+
+def per_job_budget_bytes() -> int:
+    """Budget for a SINGLE job, given that WORKERS of them may run at once.
+
+    Dividing the budget by the worker count is what makes the guard cumulative:
+    sizing each job against the full budget independently would let two workers
+    each pass their own check and collectively blow through it. Dividing up
+    front is race-free — no shared counter, no admission queue, and the answer
+    doesn't depend on what happens to be running when a job is submitted.
+    """
+    return memory_budget_bytes() // max(1, WORKERS)
+
+
 def memory_budget_bytes() -> int:
     """Ceiling for one job's working set.
 

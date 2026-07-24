@@ -144,6 +144,36 @@ def test_memory_guard():
           f"peak {job['estimated_peak_mb']} MB vs {budget_mb} MB budget")
 
 
+def test_budget_is_cumulative():
+    """WORKERS concurrent jobs must fit the budget together, not each alone.
+
+    The old guard sized every job against the full budget independently, so two
+    workers could each pass and jointly exceed it. This is the regression test.
+    """
+    info = api("GET", common.CONTROL_PORT, "/api/memory").json()
+    workers = info["workers"]
+    total = info["budget_mb"]
+    per_job = info["per_job_budget_mb"]
+    check("per-job budget is the total divided by worker count",
+          abs(per_job * workers - total) <= workers,
+          f"{per_job} MB x {workers} = {per_job * workers} MB vs {total} MB total")
+
+    res = api("POST", common.COMPUTE_PORT, "/compute",
+              json={"op": "matmul", "parameters": {"size": 8192, "block": 4096}})
+    job = res.json()
+    api("POST", common.COMPUTE_PORT, f"/cancel/{job['job_id']}")
+    check("a single job cannot claim more than its share",
+          job["estimated_peak_mb"] <= per_job,
+          f"peak {job['estimated_peak_mb']} MB vs {per_job} MB share")
+
+
+def test_swap_is_reported():
+    info = api("GET", common.CONTROL_PORT, "/api/memory").json()
+    check("memory endpoint reports swap, not just free RAM",
+          "swap_used_mb" in info and "swap_total_mb" in info,
+          f"swap {info.get('swap_used_mb')} / {info.get('swap_total_mb')} MB")
+
+
 def test_queue_is_bounded():
     workers = api("GET", common.COMPUTE_PORT, "/healthz").json()["workers"]
     ids = []
@@ -250,6 +280,8 @@ if __name__ == "__main__":
     test_montecarlo_accuracy()
     test_cancel()
     test_memory_guard()
+    test_budget_is_cumulative()
+    test_swap_is_reported()
     test_queue_is_bounded()
     test_autotune()
     test_history_persisted()

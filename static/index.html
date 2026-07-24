@@ -228,8 +228,12 @@ async function memory(){
   try{
     const m = await (await fetch('/api/memory')).json();
     const avail = m.available_mb ? `${m.available_mb} MB free · ` : '';
+    const swap = m.swap_used_mb > 0
+      ? ` · ${m.swap_used_mb} MB swapped` : '';
+    const per = m.workers > 1 ? ` (${m.per_job_budget_mb} MB each)` : '';
     $('budget').textContent =
-      `${avail}${m.budget_mb} MB job budget · ${m.workers} worker${m.workers>1?'s':''}`;
+      `${avail}${m.budget_mb} MB job budget${per} · ` +
+      `${m.workers} worker${m.workers>1?'s':''}${swap}`;
   }catch(e){ /* budget line is informational */ }
 }
 
